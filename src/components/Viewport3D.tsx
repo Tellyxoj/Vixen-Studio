@@ -10,10 +10,13 @@ import {
   setupStudioEnvironment,
 } from '../three/webglUtils';
 import {
+  loadRealisticObjCharacter,
+  ObjCharacterInstance,
+  subscribeObjSourceChange,
+} from '../three/objModelLoader';
+import {
   createRealisticCharacterInstance,
   RealisticCharacterInstance,
-  subscribeModelProgress,
-  subscribeModelSourceChange,
 } from '../three/realisticModelLoader';
 import { applyCharacterConfig, CharacterRigInstance, createCharacterRig } from '../three/characterRig';
 import { updateCharacterAnimation } from '../three/animations';
@@ -49,8 +52,8 @@ export function Viewport3D({
 }: Viewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
-  const [loadProgress, setLoadProgress] = useState(0);
   const [modelReady, setModelReady] = useState(false);
+  const [activeModelType, setActiveModelType] = useState<'obj' | 'glb' | 'procedural'>('obj');
 
   // Store reactive values in refs so WebGL scene never tears down on slider drags
   const characterRef = useRef(character);
@@ -60,8 +63,10 @@ export function Viewport3D({
   const autoRotateRef = useRef(autoRotate);
   const interactiveRef = useRef(interactiveControls);
 
+  const objRigRef = useRef<ObjCharacterInstance | null>(null);
   const realisticRigRef = useRef<RealisticCharacterInstance | null>(null);
   const proceduralRigRef = useRef<CharacterRigInstance | null>(null);
+
   const sceneRef = useRef<THREE.Scene | null>(null);
   const stageRef = useRef<StageEnvironmentInstance | null>(null);
   const isSoftwareRef = useRef(false);
@@ -77,10 +82,12 @@ export function Viewport3D({
     target: CAMERA_PRESETS[cameraPreset].target,
   });
 
-  // Sync character updates directly into active rig (GLB or procedural fallback)
+  // Sync character updates directly into active rig
   useEffect(() => {
     characterRef.current = character;
-    if (realisticRigRef.current) {
+    if (objRigRef.current) {
+      objRigRef.current.applyConfig(character);
+    } else if (realisticRigRef.current) {
       realisticRigRef.current.applyConfig(character);
     } else if (proceduralRigRef.current) {
       applyCharacterConfig(proceduralRigRef.current, character);
@@ -131,13 +138,6 @@ export function Viewport3D({
   }, [environment]);
 
   useEffect(() => {
-    const unsub = subscribeModelProgress((pct) => {
-      setLoadProgress(pct);
-    });
-    return unsub;
-  }, []);
-
-  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -159,18 +159,19 @@ export function Viewport3D({
     const initialCoords = CAMERA_PRESETS[cameraPreset];
     camera.position.set(...initialCoords.position);
 
+    // OrbitControls allow inspecting the character from all 360-degree angles
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...initialCoords.target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 0.55;
-    controls.maxDistance = 6.2;
-    controls.minPolarAngle = 0.15;
-    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minDistance = 0.45;
+    controls.maxDistance = 6.5;
+    controls.minPolarAngle = 0.05;
+    controls.maxPolarAngle = Math.PI * 0.495;
     controls.enablePan = true;
     controls.enabled = interactiveRef.current;
     controls.autoRotate = !isSoftwareGl && autoRotateRef.current;
-    controls.autoRotateSpeed = 1.25;
+    controls.autoRotateSpeed = 1.35;
     controls.update();
 
     const onControlStart = () => {
@@ -183,6 +184,11 @@ export function Viewport3D({
     let disposed = false;
 
     const clearActiveModels = () => {
+      if (objRigRef.current) {
+        scene.remove(objRigRef.current.root);
+        objRigRef.current.dispose();
+        objRigRef.current = null;
+      }
       if (realisticRigRef.current) {
         scene.remove(realisticRigRef.current.root);
         realisticRigRef.current.dispose();
@@ -195,36 +201,60 @@ export function Viewport3D({
       }
     };
 
+    // Load OBJ model and MTL material using Three.js (Requirement 1, 2, 3, 4, 7)
     const loadCharacterModel = async () => {
       setModelReady(false);
-      const glbInstance = await createRealisticCharacterInstance(maxAniso);
-      if (disposed) {
-        glbInstance?.dispose();
-        return;
-      }
-
       clearActiveModels();
 
-      if (glbInstance) {
-        realisticRigRef.current = glbInstance;
-        glbInstance.applyConfig(characterRef.current);
-        scene.add(glbInstance.root);
-      } else {
-        // Fallback to procedural sculpted morph-target rig if GLB is unavailable
-        const procedural = createCharacterRig(maxAniso);
-        proceduralRigRef.current = procedural;
-        applyCharacterConfig(procedural, characterRef.current);
-        scene.add(procedural.root);
+      try {
+        // Priority 1: Load realistic_game_female.obj + .mtl
+        const objInstance = await loadRealisticObjCharacter(maxAniso);
+        if (disposed) {
+          objInstance.dispose();
+          return;
+        }
+        objRigRef.current = objInstance;
+        objInstance.applyConfig(characterRef.current);
+        scene.add(objInstance.root);
+        setActiveModelType('obj');
+        setModelReady(true);
+      } catch (objErr) {
+        console.warn('Could not load OBJ model, trying secondary GLB/procedural fallback:', objErr);
+
+        try {
+          const glbInstance = await createRealisticCharacterInstance(maxAniso);
+          if (disposed) {
+            glbInstance?.dispose();
+            return;
+          }
+          if (glbInstance) {
+            realisticRigRef.current = glbInstance;
+            glbInstance.applyConfig(characterRef.current);
+            scene.add(glbInstance.root);
+            setActiveModelType('glb');
+            setModelReady(true);
+          } else {
+            throw new Error('GLB unavailable');
+          }
+        } catch {
+          const procedural = createCharacterRig(maxAniso);
+          proceduralRigRef.current = procedural;
+          applyCharacterConfig(procedural, characterRef.current);
+          scene.add(procedural.root);
+          setActiveModelType('procedural');
+          setModelReady(true);
+        }
       }
 
-      setModelReady(true);
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
       }
     };
 
     loadCharacterModel();
-    const unsubSource = subscribeModelSourceChange(() => {
+
+    // Re-load when user uploads a custom OBJ/MTL
+    const unsubObj = subscribeObjSourceChange(() => {
       loadCharacterModel();
     });
 
@@ -266,7 +296,15 @@ export function Viewport3D({
       const elapsed = clock.getElapsedTime();
       phaseTime += rawDelta * speedRef.current;
 
-      if (realisticRigRef.current) {
+      if (objRigRef.current) {
+        objRigRef.current.updateAnimation(
+          motionRef.current,
+          phaseTime,
+          rawDelta,
+          speedRef.current,
+          intensityRef.current
+        );
+      } else if (realisticRigRef.current) {
         realisticRigRef.current.updateAnimation(
           motionRef.current,
           phaseTime,
@@ -330,7 +368,7 @@ export function Viewport3D({
 
     return () => {
       disposed = true;
-      unsubSource();
+      unsubObj();
       cancelAnimationFrame(rafId);
       timers.forEach((id) => clearTimeout(id));
       resizeObserver.disconnect();
@@ -353,18 +391,27 @@ export function Viewport3D({
     <div className={`relative w-full h-full overflow-hidden bg-[#09090D] ${className}`}>
       <div ref={mountRef} className="w-full h-full" />
 
+      {/* Badge showing loaded model format */}
+      <div className="pointer-events-none absolute left-4 bottom-4 z-10 flex items-center gap-2 text-[11px] text-zinc-400">
+        <span className="rounded bg-black/60 px-2 py-0.5 font-mono text-[10px] text-zinc-300 border border-white/10">
+          {activeModelType === 'obj'
+            ? 'OBJ + MTL · realistic_game_female'
+            : activeModelType === 'glb'
+            ? 'GLB · realistic_female'
+            : 'Procedural Rig'}
+        </span>
+        <span className="hidden sm:inline text-zinc-500">Drag to rotate 360° · Scroll to zoom</span>
+      </div>
+
       {!modelReady && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#09090D]/60 p-6">
           <div className="w-56 rounded-xl border border-white/12 bg-[#12121A] p-4 text-center shadow-xl">
-            <p className="text-xs font-medium text-zinc-200">Preparing 3D Character</p>
+            <p className="text-xs font-medium text-zinc-200">Loading 3D Female Character</p>
             <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#232332]">
-              <div
-                className="h-full rounded-full bg-[#EC4899] transition-all duration-200"
-                style={{ width: `${Math.max(12, loadProgress)}%` }}
-              />
+              <div className="h-full rounded-full bg-[#EC4899] w-3/4" />
             </div>
-            <p className="mt-2 font-mono text-[11px] text-zinc-400 tabular-nums">
-              {loadProgress > 0 ? `${loadProgress}%` : 'Initializing'}
+            <p className="mt-2 font-mono text-[11px] text-zinc-400">
+              realistic_game_female.obj + .mtl
             </p>
           </div>
         </div>

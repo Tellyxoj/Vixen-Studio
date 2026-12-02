@@ -28,8 +28,10 @@ const CAMERA_PRESETS: { id: CameraPresetId; label: string }[] = [
   { id: 'full-body', label: 'Full Body' },
   { id: 'portrait', label: 'Portrait' },
   { id: 'three-quarter', label: '3/4 Angle' },
-  { id: 'low-angle', label: 'Low Angle' },
   { id: 'side-profile', label: 'Side Profile' },
+  { id: 'back-view', label: 'Back View' },
+  { id: 'low-angle', label: 'Low Angle' },
+  { id: 'inspection-360', label: '360° Inspect' },
 ];
 
 export function ScenePlayer({

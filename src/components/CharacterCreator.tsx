@@ -78,6 +78,8 @@ const CAMERA_BAR: { id: CameraPresetId; label: string }[] = [
   { id: 'portrait', label: 'Face' },
   { id: 'three-quarter', label: '3/4 View' },
   { id: 'side-profile', label: 'Side' },
+  { id: 'back-view', label: 'Back' },
+  { id: 'inspection-360', label: '360° Inspect' },
 ];
 
 export function CharacterCreator({

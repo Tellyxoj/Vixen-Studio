@@ -191,11 +191,12 @@ export function HomePage({
         <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#12121A] p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h3 className="text-base font-semibold text-white">Ready for Custom glTF Assets</h3>
+              <h3 className="text-base font-semibold text-white">realistic_game_female.obj + .mtl</h3>
               <p className="mt-1.5 text-sm text-zinc-400">
-                Ships with a zero-dependency procedural rig and includes a typed{' '}
-                <code className="font-mono text-xs text-[#F472B6]">GLTFLoader</code> adapter for
-                custom Blender or Mixamo assets.
+                Loaded via Three.js <code className="font-mono text-xs text-[#F472B6]">OBJLoader</code> and{' '}
+                <code className="font-mono text-xs text-[#F472B6]">MTLLoader</code> in a neutral standing pose
+                grounded at <code className="font-mono text-xs text-white">y = 0</code> with plain untextured
+                PBR materials and 360° inspection controls.
               </p>
             </div>
             <Code2 className="h-5 w-5 shrink-0 text-[#EC4899]" />
@@ -206,7 +207,7 @@ export function HomePage({
               onClick={onOpenAssetGuide}
               className="text-xs font-semibold text-[#F472B6] hover:text-white"
             >
-              Read Integration Notes
+              Model Pipeline &amp; Customization
             </button>
             <button
               type="button"

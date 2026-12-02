@@ -1,5 +1,10 @@
-import { Check, Lock, ShieldCheck, Upload, X } from 'lucide-react';
-import { ChangeEvent, useRef } from 'react';
+import { Check, Info, Lock, RotateCcw, ShieldCheck, Upload, X } from 'lucide-react';
+import { ChangeEvent, useRef, useState } from 'react';
+import {
+  resetToDefaultObjModel,
+  setCustomObjMtlFiles,
+  setCustomObjUrl,
+} from '../three/objModelLoader';
 import { loadCustomGlbFile, resetToDefaultModelSource } from '../three/realisticModelLoader';
 import { StudioProgress } from '../types/studio';
 import { getLevelFromXp } from '../utils/storage';
@@ -190,14 +195,50 @@ interface AssetGuideModalProps {
 
 export function AssetGuideModal({ open, onClose }: AssetGuideModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [customUrlInput, setCustomUrlInput] = useState('');
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
   if (!open) return null;
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      loadCustomGlbFile(file);
-      onClose();
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    let objFile: File | undefined;
+    let mtlFile: File | undefined;
+    let glbFile: File | undefined;
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.obj')) {
+        objFile = file;
+      } else if (lower.endsWith('.mtl')) {
+        mtlFile = file;
+      } else if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
+        glbFile = file;
+      }
     }
+
+    if (objFile) {
+      setCustomObjMtlFiles(objFile, mtlFile);
+      setFeedbackMsg(`Loaded ${objFile.name}${mtlFile ? ` with ${mtlFile.name}` : ''}`);
+      setTimeout(() => onClose(), 800);
+    } else if (glbFile) {
+      loadCustomGlbFile(glbFile);
+      setFeedbackMsg(`Loaded ${glbFile.name}`);
+      setTimeout(() => onClose(), 800);
+    } else {
+      setFeedbackMsg('Please select a valid .obj or .glb file.');
+    }
+  };
+
+  const handleApplyUrl = () => {
+    const trimmed = customUrlInput.trim();
+    if (!trimmed) return;
+    setCustomObjUrl(trimmed);
+    setFeedbackMsg('Custom model URL applied');
+    setTimeout(() => onClose(), 800);
   };
 
   return (
@@ -210,9 +251,9 @@ export function AssetGuideModal({ open, onClose }: AssetGuideModalProps) {
       <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/12 bg-[#12121A] p-6 shadow-2xl studio-scroll">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-[#F472B6]">Architecture &amp; Extension Notes</p>
+            <p className="text-xs font-medium text-[#F472B6]">3D Character Model Pipeline</p>
             <h2 id="asset-guide-title" className="mt-1 text-xl font-semibold text-white">
-              Replacing Procedural Meshes with Real 3D Assets
+              realistic_game_female.obj + .mtl Architecture
             </h2>
           </div>
           <button
@@ -225,79 +266,153 @@ export function AssetGuideModal({ open, onClose }: AssetGuideModalProps) {
           </button>
         </div>
 
-        <div className="mt-5 space-y-5 text-sm leading-relaxed text-zinc-300">
-          <div>
-            <h3 className="font-semibold text-white">1. Active Realistic GLB Rig</h3>
-            <p className="mt-1 text-zinc-400">
-              The viewport loads{' '}
-              <code className="font-mono text-xs text-[#F472B6]">
-                public/models/realistic_female.glb
-              </code>{' '}
-              via <code className="font-mono text-xs text-[#F472B6]">src/three/realisticModelLoader.ts</code>{' '}
-              with a custom{' '}
-              <code className="font-mono text-xs text-[#F472B6]">
-                KHR_materials_pbrSpecularGlossiness
-              </code>{' '}
-              loader plugin and <code className="font-mono text-xs">SkeletonUtils</code> instance caching.
+        <div className="mt-5 space-y-4 text-sm leading-relaxed text-zinc-300">
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3.5">
+            <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold">
+              <Check className="h-4 w-4 shrink-0" />
+              Active Character Model Loaded
+            </div>
+            <p className="mt-1 font-mono text-xs text-zinc-300">
+              public/models/realistic_game_female.obj (2.6 MB) &amp; realistic_game_female.mtl
+            </p>
+            <p className="mt-1 text-xs text-zinc-400">
+              Loaded via Three.js <code className="text-zinc-200">OBJLoader</code> and{' '}
+              <code className="text-zinc-200">MTLLoader</code> with 35 sub-mesh components, vertex
+              normals, and shadow casting/receiving.
             </p>
           </div>
 
           <div>
-            <h3 className="font-semibold text-white">2. Skeletal Proportions &amp; Materials</h3>
+            <h3 className="font-semibold text-white">1. Neutral Standing Pose &amp; Grounding</h3>
             <p className="mt-1 text-zinc-400">
-              Body sliders scale the <code className="font-mono text-xs text-[#F472B6]">CC_Base_*</code>{' '}
-              skeletal bones, while hair, skin, eye, and wardrobe controls tint and toggle the
-              model&apos;s PBR materials and sub-meshes in real time.
+              The female character is oriented in a neutral standing posture with bounding-box
+              auto-alignment: the model is centered on X and Z, and aligned flush to the floor at{' '}
+              <code className="font-mono text-xs text-[#F472B6]">y = 0</code> with contact shadow
+              grounding beneath the feet so it never floats or clips through the ground plane.
             </p>
           </div>
 
           <div>
-            <h3 className="font-semibold text-white">3. Embedded &amp; Procedural Animations</h3>
+            <h3 className="font-semibold text-white">2. Plain, Untextured PBR Material with Realistic Lighting</h3>
             <p className="mt-1 text-zinc-400">
-              The embedded <code className="font-mono text-xs text-[#F472B6]">FBXExportClip_0</code>{' '}
-              animation plays through <code className="font-mono text-xs">THREE.AnimationMixer</code>{' '}
-              on Idle, and additional poses smoothly drive the skeleton around its rest pose.
+              The character renders with physical Three.js{' '}
+              <code className="font-mono text-xs text-[#F472B6]">MeshPhysicalMaterial</code> shaders:
+              neutral tone albedo, soft specular sheen (0.25), micro-clearcoat (0.12), and calibrated
+              roughness (0.58). Lighting is driven by a 3-point studio rig (warm key light, cool
+              hemispherical sky/ground fill, rim light) plus soft contact shadows.
             </p>
           </div>
 
           <div>
-            <h3 className="font-semibold text-white">4. Custom HDRIs &amp; Environments</h3>
+            <h3 className="font-semibold text-white">3. 360° Inspection Camera &amp; Controls</h3>
             <p className="mt-1 text-zinc-400">
-              Stage lighting and floors are isolated in{' '}
-              <code className="font-mono text-xs text-[#F472B6]">src/three/environments.ts</code>.
-              Swap <code className="font-mono text-xs">RoomEnvironment</code> for{' '}
-              <code className="font-mono text-xs">RGBELoader</code> if you add studio{' '}
-              <code className="font-mono text-xs">.hdr</code> skyboxes later.
+              Rotate around the character from any angle by dragging with mouse or touch. Use the
+              camera view presets below the viewport:
             </p>
+            <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+              <span className="rounded bg-white/5 px-2 py-1 font-mono text-zinc-300 border border-white/10">Full Body</span>
+              <span className="rounded bg-white/5 px-2 py-1 font-mono text-zinc-300 border border-white/10">Face Focus</span>
+              <span className="rounded bg-white/5 px-2 py-1 font-mono text-zinc-300 border border-white/10">3/4 Angle</span>
+              <span className="rounded bg-white/5 px-2 py-1 font-mono text-zinc-300 border border-white/10">Side View</span>
+              <span className="rounded bg-white/5 px-2 py-1 font-mono text-[#F472B6] border border-[#EC4899]/30">Back View</span>
+              <span className="rounded bg-white/5 px-2 py-1 font-mono text-[#F472B6] border border-[#EC4899]/30">360° Inspect</span>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-white">4. Customizing the Character&apos;s Appearance</h3>
+            <p className="mt-1 text-zinc-400">
+              Navigate to the <span className="font-semibold text-white">Character Creator</span> page to
+              customize:
+            </p>
+            <ul className="mt-2 space-y-1.5 text-xs text-zinc-300">
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#EC4899]" />
+                <span><strong className="text-white">Skin Tone &amp; Glow:</strong> Adjust complexion swatches and skin specular clearcoat glow.</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#EC4899]" />
+                <span><strong className="text-white">Hair Color &amp; Gloss:</strong> Pick brunette, blonde, platinum, raven, or custom colors + specular glossiness.</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#EC4899]" />
+                <span><strong className="text-white">Outfit &amp; Accent:</strong> Switch primary athletic fabric color, trim accent, and fabric sheen.</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#EC4899]" />
+                <span><strong className="text-white">Height &amp; Proportions:</strong> Scale overall stature smoothly while remaining flush on the ground.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-lg border border-white/10 bg-[#09090D] p-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Load Custom OBJ / MTL / GitHub Link
+            </h3>
+            <p className="mt-1 text-xs text-zinc-400">
+              Upload local files or provide a GitHub raw file link:
+            </p>
+
+            <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".obj,.mtl,.glb,.gltf"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10 transition-colors"
+              >
+                <Upload className="h-3.5 w-3.5 text-[#F472B6]" />
+                Select .OBJ + .MTL Files
+              </button>
+
+              <div className="flex flex-1 items-center gap-2">
+                <input
+                  type="url"
+                  placeholder="https://raw.githubusercontent.com/.../model.obj"
+                  value={customUrlInput}
+                  onChange={(e) => setCustomUrlInput(e.target.value)}
+                  className="min-h-[38px] flex-1 rounded-lg border border-white/10 bg-[#12121A] px-3 text-xs text-white placeholder-zinc-500 focus:border-[#EC4899] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyUrl}
+                  disabled={!customUrlInput.trim()}
+                  className="min-h-[38px] rounded-lg bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-40 transition-colors"
+                >
+                  Load URL
+                </button>
+              </div>
+            </div>
+
+            {feedbackMsg && (
+              <p className="mt-2 text-xs text-[#F472B6] font-medium flex items-center gap-1.5">
+                <Info className="h-3.5 w-3.5" />
+                {feedbackMsg}
+              </p>
+            )}
           </div>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/8 pt-4">
           <div className="flex items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".glb,.gltf"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/15 bg-[#09090D] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/5"
-            >
-              <Upload className="h-3.5 w-3.5 text-[#F472B6]" />
-              Load Local .GLB
-            </button>
             <button
               type="button"
               onClick={() => {
+                resetToDefaultObjModel();
                 resetToDefaultModelSource();
-                onClose();
+                setFeedbackMsg('Reset to built-in realistic_game_female.obj');
+                setTimeout(() => onClose(), 800);
               }}
-              className="min-h-[40px] rounded-lg px-3 py-2 text-xs text-zinc-400 hover:text-white"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-400 hover:text-white hover:bg-white/5 transition-colors"
             >
-              Use Built-in Rig
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset to Default Model
             </button>
           </div>
           <button
@@ -305,10 +420,11 @@ export function AssetGuideModal({ open, onClose }: AssetGuideModalProps) {
             onClick={onClose}
             className="min-h-[40px] rounded-lg bg-[#EC4899] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#DB2777]"
           >
-            Got It
+            Close &amp; Inspect
           </button>
         </div>
       </div>
     </div>
   );
 }
+

@@ -106,4 +106,12 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPresetCoords> = {
     position: [2.45, 1.12, 0.12],
     target: [0, 0.96, 0],
   },
+  'back-view': {
+    position: [0.0, 1.25, -2.65],
+    target: [0, 0.92, 0],
+  },
+  'inspection-360': {
+    position: [2.1, 1.45, 2.3],
+    target: [0, 0.92, 0],
+  },
 };

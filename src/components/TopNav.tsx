@@ -79,7 +79,7 @@ export function TopNav({
             onClick={onOpenAssetGuide}
             className="py-1 transition-colors hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F472B6]"
           >
-            Asset Pipeline
+            3D Model &amp; Assets
           </button>
         </nav>
 
@@ -143,7 +143,7 @@ export function TopNav({
               }}
               className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-zinc-300"
             >
-              Asset Pipeline
+              3D Model &amp; Assets
             </button>
             <button
               type="button"

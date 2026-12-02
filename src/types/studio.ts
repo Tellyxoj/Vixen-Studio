@@ -35,7 +35,9 @@ export type CameraPresetId =
   | 'portrait'
   | 'three-quarter'
   | 'low-angle'
-  | 'side-profile';
+  | 'side-profile'
+  | 'back-view'
+  | 'inspection-360';
 
 export interface FaceConfig {
   jawline: number; // 0..1 (soft to sculpted)
